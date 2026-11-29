@@ -3,6 +3,7 @@
 -- ============================================================
 SET SERVEROUTPUT ON SIZE UNLIMITED
 SET DEFINE ON
+SET VERIFY OFF
 
 ACCEPT clave CHAR PROMPT 'Clave demo de los usuarios (no se versiona): ' HIDE
 
