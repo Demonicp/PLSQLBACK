@@ -2,10 +2,8 @@
 -- Prueba PKG_SEGURIDAD
 -- ============================================================
 SET SERVEROUTPUT ON SIZE UNLIMITED
-SET DEFINE ON
+SET DEFINE OFF
 SET VERIFY OFF
-
-ACCEPT clave CHAR PROMPT 'Clave demo de los usuarios (no se versiona): ' HIDE
 
 DECLARE
   vs_usuario VARCHAR2(50);
@@ -25,12 +23,12 @@ DECLARE
   END;
 BEGIN
   DBMS_OUTPUT.PUT_LINE('--- LOGIN CORRECTOS ---');
-  probar('dr.jhon.cano', '&clave');
-  probar('ADMIN', '&clave');
-  probar('FARMACEUTICO01', '&clave');
+  probar('dr.jhon.cano', 'NuevaPassword1');
+  probar('ADMIN', 'NuevaPassword1');
+  probar('FARMACEUTICO01', 'NuevaPassword1');
 
   SELECT USUARIO INTO vs_usuario FROM PROYECTOPLSQL.TBL_USUARIOS WHERE ID_USUARIO = 1;
-  probar(vs_usuario, '&clave');
+  probar(vs_usuario, 'NuevaPassword1');
 
   DBMS_OUTPUT.PUT_LINE('--- CLAVE INCORRECTA (AUDITOR x4) ---');
   probar('AUDITOR', 'mala');

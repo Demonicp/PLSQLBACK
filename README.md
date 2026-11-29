@@ -282,7 +282,8 @@ sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @99_pruebas/test_pkg_segurida
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @99_pruebas/test_hu01_hu02.sql
 ```
 
-> `test_pkg_seguridad.sql` solicita la clave demo (`ACCEPT ... HIDE`) porque no se versiona.
+> `test_pkg_seguridad.sql` usa `NuevaPassword1`, la clave de login de los usuarios demo.
+> La conexión `sqlplus` usa la clave de Oracle de tu `.env` (reemplaza `TU_CLAVE`).
 
 También existe `deploy.sql` con todo el orden anterior. Si se usa, ejecutarlo desde `PLSQLBACK`
 para que los `@` encuentren los archivos.
@@ -324,12 +325,16 @@ SELECT OBJECT_NAME, OBJECT_TYPE, STATUS FROM USER_OBJECTS
 
 | Rol | Usuario | Clave |
 | --- | --- | --- |
-| Administrador | `ADMIN` | `TU_CLAVE` |
-| Recepción | `RECEPCION` | `TU_CLAVE` |
-| Médico | `dr.jhon.cano` | `TU_CLAVE` |
-| Paciente | `sergio.rivera` | `TU_CLAVE` |
-| Farmacéutico | `FARMACEUTICO01` | `TU_CLAVE` |
-| Auditor | `AUDITOR` | `TU_CLAVE` |
+| Administrador | `ADMIN` | `NuevaPassword1` |
+| Recepción | `RECEPCION` | `NuevaPassword1` |
+| Médico | `dr.jhon.cano` | `NuevaPassword1` |
+| Paciente | `sergio.rivera` | `NuevaPassword1` |
+| Farmacéutico | `FARMACEUTICO01` | `NuevaPassword1` |
+| Auditor | `AUDITOR` | `NuevaPassword1` |
+
+> Todos los usuarios demo comparten `NuevaPassword1`. La clave de **conexión a Oracle**
+> (`PROYECTOPLSQL`) es distinta y **no se versiona**: vive en el `.env` del backend y en el
+> `.env.local` del frontend.
 
 ---
 
