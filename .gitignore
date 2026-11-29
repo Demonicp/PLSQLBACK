@@ -1,0 +1,19 @@
+# Secretos: nunca versionar el .env real
+.env
+.env.*
+!.env.example
+
+# Logs y temporales
+*.log
+*.tmp
+*.bak
+
+# Sistema / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Material antiguo o plantillas de clase con credenciales de ejemplo
+00_legacy/
+Creacion_Esquema_PLSQL.sql
