@@ -4,6 +4,8 @@ Backend del proyecto de citas médicas sobre **Oracle XE 21c**, esquema `PROYECT
 Aquí viven las tablas, los catálogos de parámetros, los paquetes, los triggers, los datos de prueba y
 las pruebas de los procedimientos que consume el frontend (Next.js).
 
+> Guía de despliegue paso a paso (backend + frontend): [`deploy.md`](deploy.md).
+
 ---
 
 ## 1. Entorno y conexión
