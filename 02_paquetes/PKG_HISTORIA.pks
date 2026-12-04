@@ -1,0 +1,10 @@
+CREATE OR REPLACE PACKAGE PROYECTOPLSQL.PKG_HISTORIA AS
+
+    PROCEDURE PRO_REGISTRAR_CONSULTA(
+        vn_id_cita     IN NUMBER,
+        vs_diagnostico IN VARCHAR2,
+        vs_notas       IN VARCHAR2
+    );
+
+END PKG_HISTORIA;
+/
