@@ -84,9 +84,10 @@ sqlplus PROYECTOPLSQL/"SuClaveSegura123"@localhost:1521/XE @deploy.sql
 3. `PRO_REG_AUDITORIA`.
 4. `PKG_SEGURIDAD` (spec + body).
 5. `PKG_CITAS` (spec + body).
-6. Triggers.
-7. Datos de prueba (desactiva y reactiva la auditoría).
-8. Pruebas.
+6. `PKG_HISTORIA` (HU03: registro de consulta).
+7. Triggers.
+8. Datos de prueba (desactiva y reactiva la auditoría).
+9. Pruebas (HU01/HU02 y HU03).
 
 > Es **destructivo**: borra y recrea las tablas. Ejecútalo **desde `PLSQLBACK`** para que los `@` encuentren los archivos.
 > Si `sqlplus` no está en el PATH: `C:\ORACLEXE\dbhomeXE\bin\sqlplus.exe`.

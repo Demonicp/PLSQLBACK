@@ -42,6 +42,7 @@ PLSQLBACK/
   02_paquetes/
     PKG_SEGURIDAD.pks|.pkb   # login por roles
     PKG_CITAS.pks|.pkb       # HU01/HU02 (reserva y cancelación)
+    PKG_HISTORIA.pks|.pkb    # HU03 (registro de consulta)
   03_procedimientos/
     PRO_REG_AUDITORIA.sql    # registro genérico en LOG_AUDITORIA
   04_triggers/
@@ -53,6 +54,7 @@ PLSQLBACK/
   99_pruebas/
     test_pkg_seguridad.sql
     test_hu01_hu02.sql
+    test_hu03.sql
   deploy.sql                 # despliegue maestro
   00_legacy/                 # scripts anteriores (fuera del repo: en .gitignore)
 ```
@@ -194,6 +196,21 @@ Códigos: `-20010` sin cupo (`EXC_MEDICO_OCUPADO`), `-20011` agenda inexistente,
 `-20012` cita inexistente, `-20013` no cancelable, `-20014` paciente inexistente, `-20015` hora inválida,
 `-20016` solapamiento.
 
+### `PKG_HISTORIA` (HU03)
+
+```sql
+PROCEDURE PRO_REGISTRAR_CONSULTA(
+  vn_id_cita     IN NUMBER,
+  vs_diagnostico IN VARCHAR2,
+  vs_notas       IN VARCHAR2);
+```
+
+- Bloquea la cita (`FOR UPDATE`) y valida que esté en estado `3` (Programada) o `23` (Confirmada).
+- Verifica que la cita no tenga ya una historia clínica.
+- Inserta en `TBL_HISTORIAS_CLINICAS` (el `ID_HISTORIA` lo asigna `TRG_SEQ_HISTORIAS`) y pasa la
+  cita a `4` (Atendida).
+- `COMMIT` al final; errores `-20030` a `-20034`.
+
 ### Triggers
 
 | Trigger | Función |
@@ -266,6 +283,8 @@ sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @02_paquetes/PKG_SEGURIDAD.pk
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @02_paquetes/PKG_SEGURIDAD.pkb
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @02_paquetes/PKG_CITAS.pks
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @02_paquetes/PKG_CITAS.pkb
+sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @02_paquetes/PKG_HISTORIA.pks
+sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @02_paquetes/PKG_HISTORIA.pkb
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @04_triggers/01_trg_seq.sql
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @04_triggers/03_trg_validar_cita.sql
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @04_triggers/04_trg_auditoria.sql
@@ -282,6 +301,7 @@ ALTER TRIGGER PROYECTOPLSQL.TRG_AUDITORIA_AGENDAS ENABLE;
 -- pruebas
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @99_pruebas/test_pkg_seguridad.sql
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @99_pruebas/test_hu01_hu02.sql
+sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @99_pruebas/test_hu03.sql
 ```
 
 > `test_pkg_seguridad.sql` usa `NuevaPassword1`, la clave de login de los usuarios demo.
