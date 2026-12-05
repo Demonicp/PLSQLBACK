@@ -43,18 +43,23 @@ PLSQLBACK/
     PKG_SEGURIDAD.pks|.pkb   # login por roles
     PKG_CITAS.pks|.pkb       # HU01/HU02 (reserva y cancelación)
     PKG_HISTORIA.pks|.pkb    # HU03 (registro de consulta)
+    PKG_FARMACIA.pks|.pkb    # HU05 (recetas: emitir, dispensar parcial, anular)
   03_procedimientos/
     PRO_REG_AUDITORIA.sql    # registro genérico en LOG_AUDITORIA
   04_triggers/
     01_trg_seq.sql           # TRG_SEQ_* (asignan ids si vienen nulos)
     03_trg_validar_cita.sql  # transiciones inválidas de estado
     04_trg_auditoria.sql     # auditoría de citas y agendas
+    05_trg_alerta_stock.sql  # HU06 (STOCK_BAJO / STOCK_AGOTADO)
   05_datos/
     datos.sql                # catálogo + usuarios + pacientes + médicos + agendas + citas
+    03_medicamentos.sql      # 14 medicamentos de prueba
+    04_historias_recetas.sql # 3 historias y 2 recetas demo
   99_pruebas/
     test_pkg_seguridad.sql
     test_hu01_hu02.sql
     test_hu03.sql
+    test_hu05.sql
   deploy.sql                 # despliegue maestro
   00_legacy/                 # scripts anteriores (fuera del repo: en .gitignore)
 ```
@@ -101,9 +106,15 @@ Cada fila es un valor de un catálogo. La columna **`NOMBRE` es el tipo** y **`V
 | --- | --- |
 | Estado cita | `3` Programada, `23` Confirmada, `4` Atendida, `5` Cancelada, `24` No asistió |
 | Estado agenda (bloque) | `60` con cupo, `61` lleno, `62` cancelado, `63` vencido |
-| Estado receta | `29`/`30` pendiente, `31` dispensada, `32` anulada |
-| Estado detalle receta | `33`/`34` pendiente, `35` dispensado, `36` anulado |
+| Estado receta | `29` emitida, `30` parcial, `31` dispensada, `32` anulada |
+| Estado detalle receta | `33` pendiente, `34` parcial, `35` dispensado, `36` anulado |
 | Tipo de entidad (rol) | `54` Admin, `55` Médico, `56` Paciente, `57` Farmacéutico, `58` Recepción, `59` Auditor |
+
+> **Recetas (HU05):** el médico emite (`29`/`33`). Al dispensar, cada detalle entrega lo que haya
+> en stock: si queda pendiente pasa a `34`; si se completa a `35`. La receta es `30` mientras algún
+> detalle tenga pendiente y `31` cuando todos están en `35`. La anulación deja los pendientes en
+> `36` y la receta en `32`. El `ID_FARMACEUTICO` del detalle registra quién entregó y `LOG_AUDITORIA`
+> guarda cada dispensación.
 
 ---
 
@@ -211,6 +222,44 @@ PROCEDURE PRO_REGISTRAR_CONSULTA(
   cita a `4` (Atendida).
 - `COMMIT` al final; errores `-20030` a `-20034`.
 
+### `PKG_FARMACIA` (HU05 / HU06)
+
+```sql
+PROCEDURE PRO_EMITIR_RECETA(
+  vn_id_historia IN  NUMBER,
+  vs_items_json  IN  CLOB,               -- [{"medicamentoId":1,"cantidad":5,"indicaciones":"..."}]
+  vn_id_medico   IN  NUMBER DEFAULT NULL,
+  vs_actor       IN  VARCHAR2 DEFAULT 'SISTEMA',
+  vn_id_receta   OUT NUMBER);
+
+PROCEDURE PRO_DISPENSAR_RECETA(
+  vn_id_receta       IN NUMBER,
+  vn_id_farmaceutico IN NUMBER DEFAULT NULL,
+  vs_actor           IN VARCHAR2 DEFAULT 'SISTEMA');
+
+PROCEDURE PRO_ANULAR_RECETA(
+  vn_id_receta IN NUMBER,
+  vs_motivo    IN VARCHAR2 DEFAULT NULL,
+  vn_id_medico IN NUMBER DEFAULT NULL,
+  vs_actor     IN VARCHAR2 DEFAULT 'SISTEMA');
+```
+
+**Emitir:** valida historia, receta única, médico dueño, medicamentos y cantidades. No exige stock:
+la receta nace `29` y cada detalle `33` con `CANTIDAD_PENDIENTE = CANTIDAD`. Audita `EMITIR_RECETA`.
+
+**Dispensar:** bloquea la receta y cada medicamento (`FOR UPDATE`). Calcula
+`entrega = LEAST(cantidad_pendiente, stock_disponible)`, descuenta stock y deja el detalle `34`
+si queda pendiente o `35` si se completa. La receta pasa a `30` (algo pendiente) o `31` (todo
+completo). Si no se entrega nada, igual queda `30/34` para reintentar. Audita `DISPENSAR_RECETA`.
+
+**Anular:** solo recetas `29`/`30`; los detalles pendientes pasan a `36` y la receta a `32`. Lo ya
+dispensado (`35`) se conserva y no se devuelve stock. Errores `-20040..-20054`.
+
+### `TRG_ALERTA_STOCK` (HU06)
+
+Después de cada `UPDATE` de `STOCK_DISPONIBLE`, si el nuevo stock queda en o por debajo del mínimo,
+registra `STOCK_BAJO` o `STOCK_AGOTADO` en `LOG_AUDITORIA` mediante `PRO_REG_AUDITORIA`.
+
 ### Triggers
 
 | Trigger | Función |
@@ -219,6 +268,7 @@ PROCEDURE PRO_REGISTRAR_CONSULTA(
 | `TRG_AUDITORIA_CITAS` | Registra alta/cambio de estado/cancelación en `LOG_AUDITORIA` |
 | `TRG_AUDITORIA_AGENDAS` | Registra cambios de estado del bloque |
 | `TRG_VALIDAR_CITA` | Impide cancelar una cita ya cancelada o atendida |
+| `TRG_ALERTA_STOCK` | HU06: registra stock bajo/agotado tras descontar inventario |
 
 > No existe `TRG_AGENDA_POR_CITA`: un trigger de fila no puede consultar `TBL_CITAS` sin error de
 > tabla mutante. La sincronización agenda↔cita la hace `PKG_CITAS`.
@@ -285,15 +335,20 @@ sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @02_paquetes/PKG_CITAS.pks
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @02_paquetes/PKG_CITAS.pkb
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @02_paquetes/PKG_HISTORIA.pks
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @02_paquetes/PKG_HISTORIA.pkb
+sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @02_paquetes/PKG_FARMACIA.pks
+sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @02_paquetes/PKG_FARMACIA.pkb
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @04_triggers/01_trg_seq.sql
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @04_triggers/03_trg_validar_cita.sql
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @04_triggers/04_trg_auditoria.sql
+sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @04_triggers/05_trg_alerta_stock.sql
 
 -- desactivar auditoría durante la carga
 ALTER TRIGGER PROYECTOPLSQL.TRG_AUDITORIA_CITAS DISABLE;
 ALTER TRIGGER PROYECTOPLSQL.TRG_AUDITORIA_AGENDAS DISABLE;
 
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @05_datos/datos.sql
+sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @05_datos/03_medicamentos.sql
+sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @05_datos/04_historias_recetas.sql
 
 ALTER TRIGGER PROYECTOPLSQL.TRG_AUDITORIA_CITAS ENABLE;
 ALTER TRIGGER PROYECTOPLSQL.TRG_AUDITORIA_AGENDAS ENABLE;
@@ -302,6 +357,7 @@ ALTER TRIGGER PROYECTOPLSQL.TRG_AUDITORIA_AGENDAS ENABLE;
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @99_pruebas/test_pkg_seguridad.sql
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @99_pruebas/test_hu01_hu02.sql
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @99_pruebas/test_hu03.sql
+sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @99_pruebas/test_hu05.sql
 ```
 
 > `test_pkg_seguridad.sql` usa `NuevaPassword1`, la clave de login de los usuarios demo.
@@ -316,7 +372,9 @@ para que los `@` encuentren los archivos.
   100 pacientes, 10 médicos y 2 farmacéuticos.
 - 440 bloques: 07:00–12:00 y 14:00–19:00.
 - 864 citas de 1 h 30 min (patrones 0/1/2/3 citas por bloque).
-- Secuencias: `SEQ_AGENDA` = 441, `SEQ_CITA` = 865 (ajustar si se regeneran los datos).
+- 14 medicamentos; 3 historias y 2 recetas demo (la segunda queda parcial con Salbutamol).
+- Secuencias: `SEQ_AGENDA` = 441, `SEQ_CITA` = 865, `SEQ_HISTORIA` = 4, `SEQ_RECETA` = 3,
+  `SEQ_DETALLE` = 5 y `SEQ_MEDICAMENTO` = 15.
 
 ---
 
@@ -325,6 +383,10 @@ para que los `@` encuentren los archivos.
 ```sql
 -- catálogo
 SELECT COUNT(*) FROM TBL_PARAMETROS;              -- 59
+-- recetas demo
+SELECT COUNT(*) FROM TBL_MEDICAMENTOS;            -- 14
+SELECT COUNT(*) FROM TBL_HISTORIAS_CLINICAS;      -- 3 (más las de las pruebas)
+SELECT COUNT(*) FROM TBL_RECETAS_MEDICAS;         -- 2 (más las de las pruebas)
 -- disponibilidad de un bloque
 SELECT ID_AGENDA, TO_CHAR(FECHA_HORA_INICIO,'HH24:MI') || '-' ||
        TO_CHAR(FECHA_HORA_FIN,'HH24:MI') AS BLOQUE, ID_ESTADO
