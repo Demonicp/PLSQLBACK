@@ -60,6 +60,7 @@ PLSQLBACK/
     test_hu01_hu02.sql
     test_hu03.sql
     test_hu05.sql
+    test_hu09.sql
   deploy.sql                 # despliegue maestro
   00_legacy/                 # scripts anteriores (fuera del repo: en .gitignore)
 ```
@@ -186,6 +187,13 @@ PROCEDURE PRO_CANCELAR_CITA(
   vn_id_cita IN NUMBER,
   vs_motivo  IN VARCHAR2 DEFAULT NULL,
   vs_actor   IN VARCHAR2 DEFAULT 'SISTEMA');
+
+PROCEDURE PRO_CANCELAR_CITAS_MEDICO(
+  vn_id_medico IN  NUMBER,
+  vd_fecha     IN  DATE,
+  vs_motivo    IN  VARCHAR2 DEFAULT 'Cancelacion masiva por inasistencia medica',
+  vs_actor     IN  VARCHAR2 DEFAULT 'SISTEMA',
+  vn_total     OUT NUMBER);
 ```
 
 **Flujo de `PRO_RESERVAR_CITA` (HU01):**
@@ -203,9 +211,15 @@ PROCEDURE PRO_CANCELAR_CITA(
 **Cancelación (HU02):** actualiza la cita a `5` + `MOTIVO_CANCELACION` y recalcula el bloque
 (vuelve a `60` si recupera cupo; `63` si el bloque ya venció).
 
+**Cancelación masiva (HU09):** solo el usuario `ADMIN` puede ejecutarla. El paquete resuelve
+`vs_actor` contra `TBL_USUARIOS` y exige tipo `54`; valida el médico; hace `BULK COLLECT` de las
+citas `3/23` del médico en la fecha y `FORALL UPDATE` a `5`; recalcula los bloques; audita
+`CANCELACION_MASIVA`; `vn_total` devuelve cuántas canceló. Los triggers `TRG_VALIDAR_CITA` y
+`TRG_AUDITORIA_CITAS` también actúan. Prueba: `test_hu09.sql`.
+
 Códigos: `-20010` sin cupo (`EXC_MEDICO_OCUPADO`), `-20011` agenda inexistente,
 `-20012` cita inexistente, `-20013` no cancelable, `-20014` paciente inexistente, `-20015` hora inválida,
-`-20016` solapamiento.
+`-20016` solapamiento, `-20017` médico inexistente, `-20018` la cancelación masiva es solo para admin.
 
 ### `PKG_HISTORIA` (HU03)
 
@@ -358,6 +372,7 @@ sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @99_pruebas/test_pkg_segurida
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @99_pruebas/test_hu01_hu02.sql
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @99_pruebas/test_hu03.sql
 sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @99_pruebas/test_hu05.sql
+sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @99_pruebas/test_hu09.sql
 ```
 
 > `test_pkg_seguridad.sql` usa `NuevaPassword1`, la clave de login de los usuarios demo.

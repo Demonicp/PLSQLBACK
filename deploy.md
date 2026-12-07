@@ -88,7 +88,7 @@ sqlplus PROYECTOPLSQL/"SuClaveSegura123"@localhost:1521/XE @deploy.sql
 7. `PKG_FARMACIA` (HU05: emitir, dispensar parcial/completa y anular).
 8. Triggers (incluye `TRG_ALERTA_STOCK` de HU06).
 9. Datos de prueba: `datos.sql`, 14 medicamentos, historias y recetas demo.
-10. Pruebas (HU01/HU02, HU03 y HU05).
+10. Pruebas (HU01/HU02, HU03, HU05 y HU09).
 
 > Es **destructivo**: borra y recrea las tablas. Ejecútalo **desde `PLSQLBACK`** para que los `@` encuentren los archivos.
 > Si `sqlplus` no está en el PATH: `C:\ORACLEXE\dbhomeXE\bin\sqlplus.exe`.
@@ -190,8 +190,9 @@ La clave de **login de la app** es la misma para todos los usuarios demo: **`Nue
   `ORACLE_CONNECT_STRING=localhost:1521/XEPDB1` (en `.env.local` y en los `sqlplus`).
 - **Versión de Oracle**: el DDL usa `NONEDITIONABLE` (21c). En 19c o anterior habría que quitarlo.
 - Los scripts **no** crean el usuario/tablespaces: eso es el paso 3.
-- `deploy.sql` incluye las pruebas; `test_hu01_hu02.sql` deja 3 citas de prueba y `test_hu05.sql`
-  deja una receta completa y otra anulada (además de ajustar stock). Si quieres datos limpios,
-  ejecuta los scripts uno a uno sin las pruebas.
+- `deploy.sql` incluye las pruebas; `test_hu01_hu02.sql` deja 3 citas de prueba, `test_hu05.sql`
+  deja una receta completa y otra anulada (además de ajustar stock) y `test_hu09.sql` cancela citas
+  activas de un médico en una fecha futura. Si quieres datos limpios, ejecuta los scripts uno a uno
+  sin las pruebas.
 - La clave de conexión Oracle **no se versiona**; vive en `.env` / `.env.local`.
   La clave de login demo (`NuevaPassword1`) está hasheada en `05_datos/datos.sql`.

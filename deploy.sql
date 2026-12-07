@@ -66,6 +66,7 @@ PROMPT [10/11] Pruebas...
 @99_pruebas/test_hu01_hu02.sql
 @99_pruebas/test_hu03.sql
 @99_pruebas/test_hu05.sql
+@99_pruebas/test_hu09.sql
 
 
 PROMPT [11/11] Despliegue completado.

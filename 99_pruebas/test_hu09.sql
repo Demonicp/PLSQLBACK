@@ -1,4 +1,4 @@
-﻿-- ============================================================
+-- ============================================================
 -- Prueba HU09 - Cancelacion masiva por inasistencia medica
 -- Autor: @lady vidal
 -- Ejecutar: sqlplus PROYECTOPLSQL/"TU_CLAVE"@localhost:1521/XE @99_pruebas/test_hu09.sql
@@ -61,6 +61,21 @@ BEGIN
   ELSE
     DBMS_OUTPUT.PUT_LINE('ERROR: quedaron citas activas o no se cancelo ninguna.');
   END IF;
+
+  -- @lady vidal: un usuario no admin no puede ejecutar la cancelacion masiva
+  BEGIN
+    PKG_CITAS.PRO_CANCELAR_CITAS_MEDICO(
+      vn_id_medico => vn_medico,
+      vd_fecha     => vd_fecha,
+      vs_motivo    => 'Intento no autorizado',
+      vs_actor     => 'RECEPCION',
+      vn_total     => vn_total
+    );
+    DBMS_OUTPUT.PUT_LINE('ERROR: un usuario RECEPCION pudo cancelar masivamente.');
+  EXCEPTION
+    WHEN OTHERS THEN
+      DBMS_OUTPUT.PUT_LINE('Bloqueo no-admin -> ' || SQLERRM);
+  END;
 
 EXCEPTION
   WHEN NO_DATA_FOUND THEN
