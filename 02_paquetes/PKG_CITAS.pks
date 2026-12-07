@@ -25,5 +25,16 @@ CREATE OR REPLACE PACKAGE PROYECTOPLSQL.PKG_CITAS AS
     vs_motivo  IN VARCHAR2 DEFAULT NULL,
     vs_actor   IN VARCHAR2 DEFAULT 'SISTEMA'
   );
+
+  -- HU09 - Cancelacion masiva por inasistencia medica (@lady vidal)
+  -- Cancela todas las citas activas (programadas/confirmadas) de un medico en una fecha.
+  PROCEDURE PRO_CANCELAR_CITAS_MEDICO
+  (
+    vn_id_medico IN  NUMBER,
+    vd_fecha     IN  DATE,
+    vs_motivo    IN  VARCHAR2 DEFAULT 'Cancelacion masiva por inasistencia medica',
+    vs_actor     IN  VARCHAR2 DEFAULT 'SISTEMA',
+    vn_total     OUT NUMBER
+  );
 END PKG_CITAS;
 /

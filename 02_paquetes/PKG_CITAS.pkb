@@ -236,5 +236,125 @@ CREATE OR REPLACE PACKAGE BODY PROYECTOPLSQL.PKG_CITAS AS
       RAISE;
   END PRO_CANCELAR_CITA;
 
+  ------------------------------------------------------------------
+  -- HU09: Cancelacion masiva por inasistencia medica (@lady vidal)
+  -- Cancela citas PROGRAMADAS/CONFIRMADAS de un medico en una fecha.
+  -- Usa BULK COLLECT + FORALL para el UPDATE masivo y registra auditoria.
+  ------------------------------------------------------------------
+  PROCEDURE PRO_CANCELAR_CITAS_MEDICO
+  (
+    vn_id_medico IN  NUMBER,
+    vd_fecha     IN  DATE,
+    vs_motivo    IN  VARCHAR2 DEFAULT 'Cancelacion masiva por inasistencia medica',
+    vs_actor     IN  VARCHAR2 DEFAULT 'SISTEMA',
+    vn_total     OUT NUMBER
+  ) AS
+    vn_dummy      NUMBER;
+    vn_bloque_fin DATE;
+    vn_nuevo      NUMBER;
+    vn_tipo_actor NUMBER;
+    -- Colecciones para procesamiento masivo (BULK COLLECT / FORALL)
+    TYPE t_ids IS TABLE OF PROYECTOPLSQL.TBL_CITAS.ID_CITA%TYPE;
+    TYPE t_agendas IS TABLE OF PROYECTOPLSQL.TBL_CITAS.ID_AGENDA%TYPE;
+    v_ids     t_ids;
+    v_agendas t_agendas;
+  BEGIN
+    DBMS_SESSION.SET_IDENTIFIER(vs_actor);
+    vn_total := 0;
+
+    -- @lady vidal: validar que solo un ADMIN ejecute la cancelacion masiva (HU09)
+    -- Se "resuelve" vs_actor buscando el usuario en TBL_USUARIOS y verificando su tipo.
+    BEGIN
+      SELECT ID_TIPO_ENTIDAD
+        INTO vn_tipo_actor
+        FROM PROYECTOPLSQL.TBL_USUARIOS
+       WHERE UPPER(USUARIO) = UPPER(TRIM(vs_actor));
+    EXCEPTION
+      WHEN NO_DATA_FOUND THEN
+        RAISE_APPLICATION_ERROR(-20018, 'Solo un administrador puede ejecutar la cancelacion masiva.');
+    END;
+
+    IF vn_tipo_actor <> 54 THEN
+      RAISE_APPLICATION_ERROR(-20018, 'Solo un administrador puede ejecutar la cancelacion masiva.');
+    END IF;
+
+    -- @lady vidal: validar que el medico exista antes de operar
+    BEGIN
+      SELECT ID_MEDICO INTO vn_dummy
+        FROM PROYECTOPLSQL.TBL_MEDICOS
+       WHERE ID_MEDICO = vn_id_medico;
+    EXCEPTION
+      WHEN NO_DATA_FOUND THEN
+        RAISE_APPLICATION_ERROR(-20017, 'El medico indicado no existe.');
+    END;
+
+    -- @lady vidal: obtener en lote las citas activas del medico en la fecha
+    -- (solo PROGRAMADA=3 y CONFIRMADA=23). FOR UPDATE bloquea las filas.
+    SELECT c.ID_CITA, c.ID_AGENDA
+      BULK COLLECT INTO v_ids, v_agendas
+      FROM PROYECTOPLSQL.TBL_CITAS c
+      JOIN PROYECTOPLSQL.TBL_AGENDAS_MEDICOS a ON a.ID_AGENDA = c.ID_AGENDA
+     WHERE a.ID_MEDICO = vn_id_medico
+       AND TRUNC(c.FECHA_HORA_INICIO) = TRUNC(vd_fecha)
+       AND c.ID_ESTADO IN (3, 23)
+     ORDER BY c.ID_CITA
+       FOR UPDATE OF c.ID_ESTADO;
+
+    vn_total := v_ids.COUNT;
+
+    -- @lady vidal: si no hay citas activas, se registra y se termina sin error
+    IF vn_total = 0 THEN
+      PROYECTOPLSQL.PRO_REG_AUDITORIA(
+        vn_id_medico, 'TBL_CITAS', 'CANCELACION_MASIVA',
+        'Fecha=' || TO_CHAR(TRUNC(vd_fecha), 'YYYY-MM-DD') || ' | Sin citas activas. Motivo=' || vs_motivo,
+        'HU09');
+      COMMIT;
+      RETURN;
+    END IF;
+
+    -- @lady vidal: UPDATE masivo de estado a CANCELADA (5) con FORALL
+    FORALL i IN 1 .. v_ids.COUNT
+      UPDATE PROYECTOPLSQL.TBL_CITAS
+         SET ID_ESTADO = 5,
+             MOTIVO_CANCELACION = vs_motivo
+       WHERE ID_CITA = v_ids(i);
+
+    -- @lady vidal: recalcular estado de cada agenda afectada (libera cupos)
+    FOR r IN (
+      SELECT DISTINCT a.ID_AGENDA, a.FECHA_HORA_FIN
+        FROM PROYECTOPLSQL.TBL_AGENDAS_MEDICOS a
+       WHERE a.ID_MEDICO = vn_id_medico
+         AND TRUNC(a.FECHA_HORA_INICIO) = TRUNC(vd_fecha)
+    ) LOOP
+      vn_bloque_fin := r.FECHA_HORA_FIN;
+
+      IF vn_bloque_fin < SYSDATE THEN
+        vn_nuevo := 63; -- Vencida
+      ELSIF FN_AGENDA_TIENE_CUPO(r.ID_AGENDA) = 'S' THEN
+        vn_nuevo := 60; -- Disponible (tiene cupo)
+      ELSE
+        vn_nuevo := 61; -- Ocupada
+      END IF;
+
+      UPDATE PROYECTOPLSQL.TBL_AGENDAS_MEDICOS
+         SET ID_ESTADO = vn_nuevo
+       WHERE ID_AGENDA = r.ID_AGENDA;
+    END LOOP;
+
+    -- @lady vidal: trazabilidad de la operacion masiva en LOG_AUDITORIA
+    PROYECTOPLSQL.PRO_REG_AUDITORIA(
+      vn_id_medico, 'TBL_CITAS', 'CANCELACION_MASIVA',
+      'Fecha=' || TO_CHAR(TRUNC(vd_fecha), 'YYYY-MM-DD') ||
+      ' | Citas canceladas=' || vn_total ||
+      ' | Motivo=' || vs_motivo,
+      'HU09');
+
+    COMMIT;
+  EXCEPTION
+    WHEN OTHERS THEN
+      ROLLBACK;
+      RAISE;
+  END PRO_CANCELAR_CITAS_MEDICO;
+
 END PKG_CITAS;
 /
